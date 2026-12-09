@@ -1,0 +1,1 @@
+"""Cross-model comparison experiments (capacity, XOR, images, resources)."""
