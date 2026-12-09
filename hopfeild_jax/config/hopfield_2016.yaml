@@ -1,0 +1,59 @@
+model:
+  name: hopfield_2016
+  energy: power          # power | rect
+  n: 3                   # static integer >= 2
+  overlap_scale: N       # N | float T
+  classifier:
+    form: feedforward    # feedforward | onestep | settle
+    eps: 1.0
+    beta_mode: T_pow     # T_pow | float
+
+run:
+  dtype: float64
+  max_sweeps: 100
+  seed: 0
+
+train:
+  K: 2000
+  epochs: 3000
+  batch_per_class: 100
+  m_exponent: 2
+  loss: power            # power | xent
+  eval_every: 50
+  init:
+    mean: -0.3
+    std: 0.3
+  window:
+    lr0: [0.01, 0.04]
+    momentum: [0.6, 0.95]
+    T_const: [500.0, 700.0]
+    T_i: [250.0, 400.0]
+    T_f: [30.0, 100.0]
+    ramp_epochs: 200
+    lr_decay: 0.998
+
+experiments:
+  stability:
+    quick: {N: 60, n_list: [2, 3, 4], K_grid: [10, 30, 80, 200]}
+    full:  {N: 100, n_list: [2, 3, 4], K_grid: [10, 20, 50, 100, 300, 600, 1200]}
+  fig4_random_starts:
+    quick: {N: 100, K: 2000, n_list: [2, 3, 4], starts: 200}
+    full:  {N: 100, K: 2000, n_list: [2, 3, 4, 5], starts: 2000}
+  fig5_k_half:
+    quick: {N_list: [50, 75, 100], K_grid: [20, 50, 100, 200, 400, 600], n_list: [2, 3], starts: 100}
+    full:  {N_list: [50, 75, 100, 150, 200], K_grid: [20, 50, 100, 200, 400, 700, 1000, 1500], n_list: [2, 3, 4], starts: 500}
+  prototype_regime:
+    quick: {N: 60, n_list: [2, 3, 5, 10], K_frac: 0.5, starts: 100, corruption: [0.05, 0.15, 0.25]}
+    full:  {N: 100, n_list: [2, 3, 5, 10, 20, 30], K_frac: 0.5, starts: 500, corruption: [0.05, 0.1, 0.2, 0.3]}
+  mnist_train:
+    quick: {n_list: [2, 3], K: 200, epochs: 20, n_window_samples: 1, seeds: [0], allow_synthetic: true}
+    full:  {n_list: [2, 3], K: 2000, epochs: 3000, n_window_samples: 5, seeds: [0, 1, 2], allow_synthetic: false}
+  feature_prototype:
+    quick: {n_list: [2, 3, 10], n_test: 200, K: 200, epochs: 15, allow_synthetic: true}
+    full:  {n_list: [2, 3, 20, 30], n_test: 2000, K: 2000, epochs: 500, allow_synthetic: false}
+  duality:
+    quick: {n_list: [2, 3], eps_list: [1.0, 0.1, 0.01, 0.001]}
+    full:  {n_list: [2, 3, 5, 10], eps_list: [1.0, 0.3, 0.1, 0.03, 0.01, 0.003, 0.001]}
+  parity:
+    quick: {m_list: [2, 3, 4], n_list: [1, 2, 3, 4, 5, 6, 7]}
+    full:  {m_list: [2, 3, 4, 5], n_list: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
