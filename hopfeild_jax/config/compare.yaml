@@ -1,0 +1,24 @@
+models:
+  - {id: h82,       config: hopfield_jax/config/hopfield_1982.yaml}
+  - {id: h84_lam5,  config: hopfield_jax/config/hopfield_1984.yaml, override: {model: {lam: 5.0}}}
+  - {id: h84_lam20, config: hopfield_jax/config/hopfield_1984.yaml, override: {model: {lam: 20.0}}}
+  - {id: dam_n2,    config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: power, n: 2}}}
+  - {id: dam_n3,    config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: power, n: 3}}}
+  - {id: dam_n4,    config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: power, n: 4}}}
+  - {id: dam_n5,    config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: power, n: 5}}}
+  - {id: dam_rect3, config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: rect, n: 3}}}
+  - {id: dam_rect4, config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: rect, n: 4}}}
+
+protocol:
+  seeds: [0, 1, 2, 3, 4]
+  success: {criterion: abs_overlap, threshold: 0.95}
+  stab_levels: [0.5, 0.99]
+  capacity:
+    quick: {N: [50, 100], K_grid_points: 12, starts: 200, stab_trials: 50}
+    full:  {N: [50, 75, 100, 150, 200], K_grid_points: 20, starts: 1000, stab_trials: 200}
+  corruption: [0.05, 0.10, 0.20, 0.30]
+  xor:    {repeats: 100, parity_m: [2, 3, 4, 5], learn_hidden: [2, 4, 8], learn_seeds: 100}
+  images: {dataset: mnist, allow_synthetic: false, binarize: 0.5, K: [10, 100, 1000, 10000], queries: 200, noise: [0.05, 0.1, 0.2], occlusion: 0.5, classifier_n: [2, 3]}
+  resources: {N_list: [50, 100, 200, 400], K_ratio: 2.0, repeats: 5}
+
+metrics: [retrieval, ber, k_stab, k_half, basin_r50, spurious, convergence, macs, params, bits_per_param]

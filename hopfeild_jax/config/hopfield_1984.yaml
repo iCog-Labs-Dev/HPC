@@ -1,0 +1,57 @@
+model:
+  name: hopfield_1984
+  gain: atan             # atan | tanh
+  lam: 20.0
+  weight_norm: N         # N | none
+  R: 1.0
+  C: 1.0
+  init:
+    mode: state          # state | input
+    kappa: 0.5
+    input_scale: 0.5
+
+run:
+  integrator: rk4        # euler | heun | rk4 | expeuler
+  dt: auto
+  tol: 1.0e-6
+  t_max: 200.0
+  dtype: float64
+  seed: 0
+
+experiments:
+  fig3_two_neuron:
+    quick: {T12: 1.0, lam: 1.4, n_grid: 61}
+    full:  {T12: 1.0, lam: 1.4, n_grid: 121}
+  lyapunov:
+    quick: {N_list: [10, 30], trials: 20}
+    full:  {N_list: [10, 50, 100], trials: 200}
+  correspondence:
+    quick: {N_list: [8], alpha_list: [0.25], lam_list: [5.0, 20.0, 50.0]}
+    full:  {N_list: [8, 12], alpha_list: [0.15, 0.25], lam_list: [2.0, 5.0, 10.0, 20.0, 50.0, 100.0]}
+  gain_sweep:
+    quick: {N: 30, alpha: 0.1, lam_grid: [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0]}
+    full:  {N: 50, alpha: 0.1, lam_grid: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0]}
+  bifurcation:
+    quick: {N: 20, alpha: 0.1, trials: 10}
+    full:  {N: 40, alpha: 0.1, trials: 50}
+  asymmetry:
+    quick: {N: 30, alpha: 0.1, eps_grid: [0.0, 0.1, 0.3, 0.6], lam_list: [5.0, 20.0]}
+    full:  {N: 50, alpha: 0.1, eps_grid: [0.0, 0.05, 0.1, 0.2, 0.4, 0.8], lam_list: [5.0, 20.0]}
+  amplifier_lag:
+    quick: {N: 20, alpha: 0.1, rho_grid: [0.01, 0.1, 0.5, 2.0]}
+    full:  {N: 40, alpha: 0.1, rho_grid: [0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0]}
+  heterogeneity:
+    quick: {N: 30, alpha: 0.1, sigma_list: [0.0, 0.2, 0.5]}
+    full:  {N: 50, alpha: 0.1, sigma_list: [0.0, 0.1, 0.2, 0.5, 1.0]}
+  spiking:
+    quick: {N: 10, V0_list: [0.1, 0.02], F: 50.0, T_total: 20.0}
+    full:  {N: 20, V0_list: [0.2, 0.1, 0.05, 0.01], F: 100.0, T_total: 50.0}
+  self_connections:
+    quick: {N: 20, d_grid: [0.0, 0.5, 1.5, 3.0]}
+    full:  {N: 30, d_grid: [0.0, 0.2, 0.5, 1.0, 2.0, 4.0]}
+  init_sensitivity:
+    quick: {N: 30, alpha: 0.1, kappa_grid: [0.1, 0.5, 0.9]}
+    full:  {N: 50, alpha: 0.1, kappa_grid: [0.05, 0.2, 0.5, 0.8, 0.95]}
+  noise_escape:
+    quick: {N: 20, alpha: 0.1, noise_grid: [0.0, 0.1, 0.3, 0.6]}
+    full:  {N: 40, alpha: 0.1, noise_grid: [0.0, 0.05, 0.1, 0.2, 0.4, 0.8]}

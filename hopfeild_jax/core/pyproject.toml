@@ -1,0 +1,10 @@
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+hopfield = ["jax", "pyyaml", "scipy", "matplotlib", "scikit-learn"]
+
+[tool.setuptools.packages.find]
+include = ["numpy_predictive_coding*", "hopfield_jax*"]
+
+[tool.pytest.ini_options]
+testpaths = ["numpy_predictive_coding/tests", "hopfield_jax/tests"]
+markers = ["slow: statistical paper-claim tests"]
