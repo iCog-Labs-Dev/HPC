@@ -31,8 +31,8 @@ python train_mnist.py --help
 ```
 
 The default run uses the notebook's full MNIST settings: `784 → 256 → 64 → 10`,
-20 epochs, batches of 200, 20 inference steps at activity rate 0.05, and AdamW
-with learning rate 0.001 and weight decay 0.1. Initialization uses Xavier normal
+20 epochs, batches of 200, 20 inference steps at activity rate 0.05, and gradient descent
+with learning rate 0.001. Initialization uses Xavier normal
 with seed 0; shuffling uses seed 42. The script reports training metrics at epoch
 zero and after every epoch, then evaluates the separate test set once.
 
@@ -51,7 +51,7 @@ before calling the training API, fitting preprocessing on training data only.
 
 ```python
 import numpy as np
-from predictive_coding import pc_model, evaluate, predict
+from numpy_predictive_coding import pc_model, evaluate, predict
 
 # Stand-in for your prepared training and held-out arrays.
 X_train = np.array([[-1, -0.8, 0.8, 1], [-0.9, -1, 1, 0.9]], dtype=np.float32)
@@ -69,7 +69,7 @@ classes = predict(X_test, parameters)
 
 The input and output widths come from the arrays. There are exactly two
 configurable sigmoid hidden layers and a softmax output. History is a list of
-`(epoch, forward_cross_entropy, forward_accuracy)` tuples, including epoch zero.
+`(epoch, cross_entropy, accuracy)` tuples, including epoch zero.
 `initial_parameters` accepts a parameter dictionary that is copied before
 training; its shapes define the network instead of `h1`/`h2`.
 
@@ -77,48 +77,35 @@ training; its shapes define the network instead of `h1`/`h2`.
 
 | Module | Responsibility |
 | --- | --- |
-| `predictive_coding.data` | MNIST preprocessing, loading, and caching |
-| `predictive_coding.network` | Xavier initialization, activations, forward pass, prediction |
-| `predictive_coding.core` | Errors, loss, energy, inference, local gradients |
-| `predictive_coding.optimization` | AdamW state and updates |
-| `predictive_coding.training` | Mini-batches, evaluation, training orchestration |
+| `numpy_predictive_coding.data` | MNIST preprocessing, loading, and caching |
+| `numpy_predictive_coding.network` | Xavier initialization, activations |
+| `numpy_predictive_coding.core` | Errors, loss, energy, inference, prediction, local gradients |
+| `numpy_predictive_coding.optimization` | Gradient descent |
+| `numpy_predictive_coding.training` | Mini-batches, evaluation, training orchestration |
 | `train_mnist.py` | Dataset-specific executable |
 
-Public functions are also exported from `predictive_coding` for convenient
+Public functions are also exported from `numpy_predictive_coding` for convenient
 imports. Parameters use keys `W1`, `b1`, `W2`, `b2`, `W3`, `b3`; weights have
-shape `(next_width, previous_width)` and biases `(next_width, 1)`. The forward
-cache contains `Z1`/`A1` through `Z3`/`A3`. The extracted API spells
-`forward_propagation` correctly; the unchanged notebook retains its original
-`forwared_propagation` spelling.
+shape `(next_width, previous_width)` and biases `(next_width, 1)`.
 
-For each batch, training performs a forward pass, copies its hidden activities,
-infers activities with fixed weights, recomputes errors, calculates local
-gradients, and makes one AdamW update. Hidden activities update simultaneously
-and remain unconstrained. Gradients average over the actual batch size,
-including the final partial batch. AdamW moments persist across batches and
-epochs; decay applies to biases as well as weights.
+Each batch starts with fresh uniform random hidden activities in `[0, 1)`.
+Inference updates both layers simultaneously with fixed parameters and
+returns `(H1, H2, errors)`. The final errors determine the local gradients,
+averaged over the actual batch size, including the final partial batch.
 
-`inference` returns `(H1, H2, errors)` and leaves parameters and its forward cache
-unchanged. `parameter_gradients` expects errors from those same states and
-parameters, and returns `dW1`/`db1` through `dW3`/`db3`. `weight_update` mutates
-both the parameter dictionary and optimizer state and returns the dictionary.
-Prediction and evaluation use only forward probabilities.
-
-The math functions assume arrays follow the shapes described above; there is
-no separate validation module or repeated layer-shape checking. Basic checks
-remain at the data/training entry points, along with finite-value checks that
-stop unstable training. AdamW initializes and updates the six named parameters
-explicitly, using a shared formula and a single step increment per batch.
+`weight_update(parameters, grads, weight_rate)` subtracts the learning rate
+times each gradient from its weight or bias in place and returns the dictionary.
+Prediction and evaluation run inference without labels. They use the same
+seeded random starting state for each example so batch order does not affect
+initialization. Use the same `steps` and `activity_rate` as in training.
 
 ## What the tests verify
 
-- Forward-initialized hidden errors `e1` and `e2` are exactly zero. The output
-  signal `p - Y` is generally nonzero. On the first simultaneous inference step,
-  `H1` stays fixed and `H2` moves.
+- Both randomly initialized layers can move on the first inference step.
 - Central finite differences check hidden-state derivatives and every weight
   and bias derivative with inferred activities held fixed.
-- Hand calculations verify cross-entropy, hidden energy, forward prediction,
-  simultaneous inference, and two AdamW updates with bias correction.
+- Hand calculations verify cross-entropy, hidden energy, label-free prediction,
+  simultaneous inference, and gradient descent updates.
 - Batches preserve feature/label alignment and partial batches; evaluation
   weights each example equally. Repeated seeded training is deterministic.
 - Synthetic training lowers loss and learns a simple classification problem.

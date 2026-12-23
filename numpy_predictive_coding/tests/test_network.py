@@ -3,7 +3,7 @@ import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
 from numpy_predictive_coding import (
-    XavierInitializer, initialize, sigmoid, softmax, forward_propagation, predict,
+    XavierInitializer, initialize, sigmoid, softmax, inference, predict,
 )
 
 
@@ -95,27 +95,9 @@ def test_softmax_normalizes_columns_and_is_shift_invariant():
     assert_allclose(probabilities, softmax(logits + np.array([[200, -300]])), atol=1e-7)
 
 
-def test_forward_matches_independent_calculation_and_predict(problem):
-    """Calculate each layer independently for a small deterministic network.
-
-    Assert cached logits and activations match, predictions select the largest
-    output probability, and neither inputs nor parameters are modified.
-    """
+def test_predict_uses_label_free_inference(problem):
     X, _, parameters = problem
-    originals = {k: v.copy() for k, v in parameters.items()}
-    X_before = X.copy()
-    cache = forward_propagation(X, parameters)
-    activity = X
-    for i in (1, 2, 3):
-        logits = parameters[f"W{i}"] @ activity + parameters[f"b{i}"]
-        if i < 3:
-            activity = 1 / (1 + np.exp(-logits))
-        else:
-            exponentials = np.exp(logits)
-            activity = exponentials / exponentials.sum(axis=0)
-        assert_allclose(cache[f"Z{i}"], logits)
-        assert_allclose(cache[f"A{i}"], activity)
-    assert_array_equal(predict(X, parameters), np.argmax(activity, axis=0))
-    assert_array_equal(X, X_before)
-    for key in parameters:
-        assert_array_equal(parameters[key], originals[key])
+    _, _, errors = inference(X, None, parameters, rng=np.random.default_rng(0))
+    assert_array_equal(errors["dZ3"], 0)
+    assert_array_equal(predict(X, parameters), errors["p"].argmax(axis=0))
+    assert_array_equal(predict(X[:, ::-1], parameters), predict(X, parameters)[::-1])

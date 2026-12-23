@@ -3,8 +3,8 @@ import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
 from numpy_predictive_coding import (
-    mini_batches, evaluate, forward_propagation, predict, pc_model,
-    initialize, inference, parameter_gradients, initialize_optimizer_state, weight_update,
+    mini_batches, evaluate, predict, pc_model,
+    initialize, inference, parameter_gradients, weight_update,
 )
 from numpy_predictive_coding import training
 
@@ -36,19 +36,11 @@ def test_mini_batches_align_shuffle_and_keep_remainder():
 
 
 @pytest.mark.parametrize("batch_size", [1, 2, 3, 20])
-def test_evaluate_sample_weighted_and_forward_only(problem, monkeypatch, batch_size):
-    """Evaluate the same samples with singleton, uneven, and oversized batches.
-
-    Assert loss and accuracy equal full-dataset forward calculations, inference
-    is never called, and evaluating different labels does not change predictions.
-    """
+def test_evaluate_sample_weighted_and_label_free(problem, batch_size):
     X, Y, parameters = problem
-    probabilities = forward_propagation(X, parameters)["A3"]
+    probabilities = inference(X, None, parameters, rng=np.random.default_rng(0))[2]["p"]
     expected_loss = -np.sum(Y * np.log(probabilities)) / X.shape[1]
     expected_accuracy = np.mean(probabilities.argmax(axis=0) == Y.argmax(axis=0))
-    def forbidden_inference(*args, **kwargs):
-        pytest.fail("Evaluation must use forward prediction only")
-    monkeypatch.setattr(training, "inference", forbidden_inference)
     actual = evaluate(X, Y, parameters, batch_size)
     assert_allclose(actual, [expected_loss, expected_accuracy])
     before = predict(X, parameters)
@@ -94,10 +86,10 @@ def test_zero_epochs_copies_supplied_parameters_and_records_baseline(problem, ca
     assert capsys.readouterr().out == ""
 
 
-def test_training_matches_manual_batches_with_persistent_optimizer(problem):
+def test_training_matches_manual_batches(problem):
     """Train two epochs with a partial final batch and repeat the seeded run.
 
-    Assert results match manual batch updates with persistent AdamW state,
+    Assert results match manual batch updates using gradient descent,
     four batches advance the step to four, history includes epochs 0 through 2,
     supplied parameters stay unchanged, and repeated results are identical.
     """
@@ -107,15 +99,13 @@ def test_training_matches_manual_batches_with_persistent_optimizer(problem):
                   shuffle_seed=9, verbose=False)
     actual, history = pc_model(X, Y, **kwargs)
     expected = {k: v.astype(np.float32).copy() for k, v in parameters.items()}
-    state = initialize_optimizer_state(expected)
+    activities = np.random.default_rng(np.random.SeedSequence(0).spawn(1)[0])
     rng = np.random.default_rng(9)
     for _ in range(2):
         for xb, yb in mini_batches(X, Y, 2, rng):
-            cache = forward_propagation(xb, expected)
-            H1, H2, errors = inference(xb, yb, expected, cache, steps=3)
+            H1, H2, errors = inference(xb, yb, expected, steps=3, rng=activities)
             gradients = parameter_gradients(xb, yb, expected, H1, H2, errors)
-            weight_update(expected, gradients, state)
-    assert state["step"] == 4
+            weight_update(expected, gradients)
     assert [epoch for epoch, _, _ in history] == [0, 1, 2]
     for name in expected:
         assert_array_equal(actual[name], expected[name])
@@ -135,8 +125,8 @@ def test_small_synthetic_problem_learns():
     rng = np.random.default_rng(12)
     X = np.concatenate([rng.normal(-1, 0.1, (2, 12)), rng.normal(1, 0.1, (2, 12))], axis=1).astype(np.float32)
     Y = np.eye(2, dtype=np.float32)[[0] * 12 + [1] * 12].T
-    _, history = pc_model(X, Y, h1=8, h2=4, epochs=30, batch_size=8, steps=10,
-                          weight_rate=0.02, weight_decay=0, verbose=False)
+    _, history = pc_model(X, Y, h1=8, h2=4, epochs=30, batch_size=8, steps=60,
+                          weight_rate=0.5, verbose=False)
     assert history[-1][1] < history[0][1] * 0.7
     assert history[-1][2] >= 0.95
     assert np.all(np.isfinite(history))
@@ -145,10 +135,9 @@ def test_small_synthetic_problem_learns():
 @pytest.mark.parametrize("kwargs", [
     {"epochs": -1}, {"epochs": 1.5}, {"steps": 0}, {"batch_size": 0},
     {"h1": 0}, {"activity_rate": 0}, {"weight_rate": np.nan},
-    {"weight_decay": -1}, {"weight_decay": np.inf},
 ])
 def test_invalid_training_settings(problem, kwargs):
-    """Supply invalid counts, hidden width, rates, or weight decay one at a time.
+    """Supply invalid counts, hidden width or rates one at a time.
 
     Assert the training entry point rejects each setting with ValueError.
     """
@@ -190,20 +179,20 @@ def test_training_detects_nonfinite_updates(problem, monkeypatch):
 def test_training_detects_nonfinite_loss(problem, monkeypatch):
     """Replace evaluation with a result containing NaN loss at epoch zero.
 
-    Assert training raises FloatingPointError identifying the nonfinite forward
+    Assert training raises FloatingPointError identifying the nonfinite evaluation
     loss rather than recording it as a valid history entry.
     """
     X, Y, parameters = problem
     monkeypatch.setattr(training, "evaluate", lambda *args, **kwargs: (np.nan, 0))
-    with pytest.raises(FloatingPointError, match="forward loss"):
+    with pytest.raises(FloatingPointError, match="loss"):
         pc_model(X, Y, initial_parameters=parameters, epochs=0, verbose=False)
 
 
 def test_training_progress_output(problem, capsys):
     """Run the default verbose mode for zero training epochs.
 
-    Assert stdout includes the epoch-zero forward cross-entropy progress line.
+    Assert stdout includes the epoch-zero cross-entropy progress line.
     """
     X, Y, parameters = problem
     pc_model(X, Y, initial_parameters=parameters, epochs=0)
-    assert "Epoch  0: forward CE" in capsys.readouterr().out
+    assert "Epoch  0: CE" in capsys.readouterr().out

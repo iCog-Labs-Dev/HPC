@@ -9,7 +9,7 @@ $28 \times 28$ image flattened into a column. The one-hot label matrix
 $Y \in \mathbb{R}^{10 \times B}$ uses the same column order. Bias columns are
 broadcast across the batch.
 
-| Layer | Width | Weight shape | Bias shape | Forward activation |
+| Layer | Width | Weight shape | Bias shape | Activation |
 | --- | ---: | --- | --- | --- |
 | Input | 784 | — | — | Standardized pixel values |
 | Hidden 1 | 256 | `W1` (256 × 784) | `b1` (256 × 1) | Sigmoid |
@@ -20,16 +20,6 @@ The default model has 217,728 weights and 330 biases, for 218,058 trainable
 scalars. The hidden widths can be set with `--h1` and `--h2`. In the general
 training API, the feature and label arrays determine the input and output widths.
 Each weight matrix has shape `(next_width, previous_width)`.
-
-With $A_0 = X$, the forward pass computes
-
-$$
-\begin{aligned}
-Z_\ell &= W_\ell A_{\ell-1} + b_\ell \quad (\ell=1,2,3), \\
-A_1 &= \sigma(Z_1), \qquad A_2 = \sigma(Z_2), \qquad
-A_3 = \mathrm{softmax}(Z_3).
-\end{aligned}
-$$
 
 The sigmoid is $\sigma(z) = 1/(1+e^{-z})$, with derivative
 $\sigma'(z) = \sigma(z)(1-\sigma(z))$. Softmax is applied independently to
@@ -52,11 +42,8 @@ draws from $[-a,a]$, where $a=g\sqrt{6/(n_{\mathrm{in}}+n_{\mathrm{out}})}$.
 Weights are stored as `float32` and biases start as `float32` zeros. The training
 API can also start from a `float32` copy of supplied parameters.
 
-At the start of every batch, `inference` copies the current forward hidden
-activations into $H_1^{(0)}=A_1$ and $H_2^{(0)}=A_2$. These copies are the
-starting point for the batch's hidden-state updates. Both hidden prediction
-errors are zero at initialization, while the output error signal can already
-be nonzero.
+Each batch starts with independent random entries in both hidden layers,
+drawn uniformly from $[0,1)$. Both hidden errors can be nonzero immediately.
 
 ## Prediction errors and energy
 
@@ -140,44 +127,28 @@ where $\mathbf{1}_B$ is a column vector of ones. Each gradient has the same
 shape as its parameter. The divisor is the actual number of samples, including
 for the final partial batch.
 
-## AdamW parameter update
+## Mini-batch gradient descent
 
-`weight_update` applies Adam with decoupled weight decay (AdamW) to all three
-weight matrices and all three biases. For each parameter tensor $\theta$, let
-$g_t$ be its batch gradient and $m_t,v_t$ its elementwise first and second
-moments. Moments start at zero and persist across batches and epochs. The
-shared step counter $t$ advances once per batch, starting at $t=1$ for the
-first update.
+After inference, `weight_update` applies the batch gradient $g_t$ to each
+weight and bias using the learning rate $\eta_W$ (default 0.001).
 
 $$
-\begin{aligned}
-m_t &= \beta_1 m_{t-1} + (1-\beta_1)g_t, \\
-v_t &= \beta_2 v_{t-1} + (1-\beta_2)g_t^{\odot 2}, \\
-\widehat m_t &= \frac{m_t}{1-\beta_1^t}, \qquad
-\widehat v_t = \frac{v_t}{1-\beta_2^t}, \\
-\theta_t &= \theta_{t-1} - \eta_W\left(
-  \frac{\widehat m_t}{\sqrt{\widehat v_t}+\epsilon} + \lambda\theta_{t-1}\right).
-\end{aligned}
+\theta_{t+1} = \theta_t - \eta_W g_t
 $$
-
-Here $g_t^{\odot 2}$ is the elementwise square. The defaults are
-$\eta_W=0.001$, $\lambda=0.1$, $\beta_1=0.9$, $\beta_2=0.999$, and
-$\epsilon=10^{-8}$. The decay term is applied directly to the parameters,
-outside the moment calculations. The default MNIST run trains for 20 epochs
-with shuffled batches of up to 200 samples and shuffle seed `42`.
 
 ## Evaluation and prediction
 
-`evaluate` runs a forward pass on each batch with the current parameters. The
-predictions are the digit indices with the largest forward probabilities
-$\widehat y_j = \arg\max_k A_{3,kj}$. Evaluation uses labels to compute the
-metrics, while `predict` returns the same class indices from inputs alone.
+Prediction uses the same hidden-state updates with $\delta_3=0$, so labels
+cannot influence the inferred states. All examples start from the same seeded
+random pair of hidden vectors. After relaxation, `predict` selects the class
+with the largest probability in each column of $p$. Only then does `evaluate`
+use the labels to score the predictions.
 For $N$ examples, the reported metrics are
 
 $$
 \begin{aligned}
 \mathrm{CE} &= -\frac{1}{N}\sum_{j=1}^{N}\sum_{k=1}^{10}
-Y_{kj}\log\left(\mathrm{clip}(A_{3,kj},10^{-7},1)\right), \\
+Y_{kj}\log\left(\mathrm{clip}(p_{kj},10^{-7},1)\right), \\
 \mathrm{Accuracy} &= \frac{1}{N}\sum_{j=1}^{N}
 \mathbf{1}\!\left[\widehat y_j = \arg\max_k Y_{kj}\right].
 \end{aligned}
@@ -185,7 +156,7 @@ $$
 
 Each example contributes equally. The evaluator weights each batch's mean loss
 by its size and sums correct predictions before dividing by $N$. Training records
-forward metrics on the full training split before the first update (epoch zero)
+metrics on the full training split before the first update (epoch zero)
 and after each epoch. The MNIST CLI evaluates the held-out test split once after
 training. Both splits use the fixed preprocessing $(x/255-0.1307)/0.3081$.
 
@@ -193,8 +164,8 @@ training. Both splits use the fixed preprocessing $(x/255-0.1307)/0.3081$.
 
 | Source | Details |
 | --- | --- |
-| [network.py](numpy_predictive_coding/network.py) | Initialization, forward pass, and class prediction |
-| [core.py](numpy_predictive_coding/core.py) | Prediction errors, energy, hidden-state inference, and parameter gradients |
-| [optimization.py](numpy_predictive_coding/optimization.py) | AdamW moments and updates |
-| [training.py](numpy_predictive_coding/training.py) | Mini-batch training, metric aggregation, and history |
-| [data.py](numpy_predictive_coding/data.py), [train_mnist.py](train_mnist.py) | MNIST preprocessing, CLI defaults, and test evaluation |
+| [network.py](network.py) | Initialization and activations |
+| [core.py](core.py) | Prediction errors, energy, hidden-state inference, class prediction, and parameter gradients |
+| [optimization.py](optimization.py) | Gradient descent |
+| [training.py](training.py) | Mini-batch training, metric aggregation, and history |
+| [data.py](data.py), [train_mnist.py](../train_mnist.py) | MNIST preprocessing, CLI defaults, and test evaluation |

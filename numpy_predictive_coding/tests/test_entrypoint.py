@@ -7,7 +7,7 @@ import numpy as np
 import train_mnist
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_cli_help_does_not_load_data():
@@ -32,8 +32,8 @@ def test_imports_do_not_download_train_or_print():
     script = '''
 from unittest.mock import patch
 with patch("urllib.request.urlopen", side_effect=AssertionError("unexpected download")):
-    import predictive_coding
-    with patch.object(predictive_coding, "pc_model", side_effect=AssertionError("unexpected training")):
+    import numpy_predictive_coding
+    with patch.object(numpy_predictive_coding, "pc_model", side_effect=AssertionError("unexpected training")):
         import train_mnist
 '''
     result = subprocess.run([sys.executable, "-c", script], cwd=ROOT,
@@ -61,11 +61,11 @@ def test_main_routes_options_and_evaluates_held_out_data(monkeypatch, capsys):
         assert kwargs["batch_size"] == 7 and kwargs["steps"] == 4
         assert kwargs["seed"] == 8 and kwargs["shuffle_seed"] == 9
         assert kwargs["activity_rate"] == 0.03 and kwargs["weight_rate"] == 0.02
-        assert kwargs["weight_decay"] == 0.2
         assert kwargs["weight_init"].distribution == "uniform"
         assert kwargs["weight_init"].gain == 1.5
         return parameters, []
-    def evaluate(X, Y, actual, batch_size):
+    def evaluate(X, Y, actual, batch_size, steps, activity_rate):
+        assert (steps, activity_rate) == (4, 0.03)
         assert X is X_test and Y is Y_test and actual is parameters
         assert batch_size == 7
         return 0.25, 0.75
@@ -74,6 +74,6 @@ def test_main_routes_options_and_evaluates_held_out_data(monkeypatch, capsys):
     monkeypatch.setattr(train_mnist, "evaluate", evaluate)
     train_mnist.main(["--cache-path", "local.npz", "--epochs", "2", "--h1", "5", "--h2", "3",
                       "--batch-size", "7", "--steps", "4", "--seed", "8", "--shuffle-seed", "9",
-                      "--activity-rate", "0.03", "--weight-rate", "0.02", "--weight-decay", "0.2",
+                      "--activity-rate", "0.03", "--weight-rate", "0.02",
                       "--distribution", "uniform", "--gain", "1.5"])
     assert "Test: CE = 0.25000, accuracy = 75.00%" in capsys.readouterr().out

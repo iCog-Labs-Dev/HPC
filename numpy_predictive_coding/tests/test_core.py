@@ -3,7 +3,7 @@ import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
 from numpy_predictive_coding import (
-    forward_propagation, output_logit_gradient, compute_errors, compute_cost,
+    output_logit_gradient, compute_errors, compute_cost,
     compute_energy, inference, parameter_gradients,
 )
 
@@ -24,38 +24,14 @@ def central_difference(array, objective, epsilon=1e-5):
     return result
 
 
-def test_forward_initialization_has_zero_hidden_errors(problem):
-    """Set hidden activities to the activations from the forward pass.
-
-    Assert both hidden errors are exactly zero, output probabilities match the
-    forward pass, p - Y is nonzero, and energy equals classification cost.
-    """
-    X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    errors = compute_errors(X, Y, parameters, cache["A1"], cache["A2"])
-    assert_array_equal(errors["e1"], np.zeros_like(cache["A1"]))
-    assert_array_equal(errors["e2"], np.zeros_like(cache["A2"]))
-    assert_array_equal(errors["p"], cache["A3"])
-    assert_array_equal(errors["dZ3"], cache["A3"] - Y)
-    assert np.linalg.norm(errors["dZ3"]) > 0
-    assert_allclose(compute_energy(Y, errors), compute_cost(Y, cache))
-
-
 def test_errors_use_current_hidden_states(problem):
-    """Perturb both hidden activities away from their forward values.
-
-    Assert e1 reflects its perturbation, mu2 is recomputed from current H1,
-    e2 equals H2 - mu2, and output logits use current H2.
-    """
     X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    H1, H2 = cache["A1"] + 0.2, cache["A2"] - 0.1
+    H1, H2, _ = inference(X, Y, parameters, steps=0, rng=np.random.default_rng(5))
     errors = compute_errors(X, Y, parameters, H1, H2)
     mu2 = 1 / (1 + np.exp(-(parameters["W2"] @ H1 + parameters["b2"])))
-    assert_allclose(errors["e1"], 0.2)
+    assert_allclose(errors["e1"], H1 - errors["mu1"])
     assert_allclose(errors["mu2"], mu2)
     assert_allclose(errors["e2"], H2 - mu2)
-    assert not np.allclose(mu2, cache["A2"])
     assert_allclose(errors["Z3"], parameters["W3"] @ H2 + parameters["b3"])
 
 
@@ -75,9 +51,9 @@ def test_output_gradient_matches_unclipped_cross_entropy_derivative(problem):
     assert_allclose(analytic, numeric, rtol=1e-6, atol=1e-9)
 
 
-@pytest.mark.parametrize("cache_key", ["A3", "p", "Z3"])
+@pytest.mark.parametrize("cache_key", ["p", "Z3"])
 def test_cost_supported_cache_forms(cache_key):
-    """Supply the same predictions as A3, p, or logarithmic logits Z3.
+    """Supply the same predictions as p, or logarithmic logits Z3.
 
     Assert each supported cache form gives the hand-calculated mean
     cross-entropy for the two target classes.
@@ -102,35 +78,20 @@ def test_cost_clipping_and_energy():
     assert_allclose(compute_energy(Y, errors), expected_ce + 0.5 * 30 / 2)
 
 
-def test_inference_zero_steps_copies_forward_states(problem):
-    """Run inference with zero relaxation steps from a forward cache.
-
-    Assert returned activities equal the initial activations without sharing
-    their storage, and both returned hidden errors remain exactly zero.
-    """
+def test_random_initialization_and_first_step(problem):
     X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    H1, H2, errors = inference(X, Y, parameters, cache, steps=0)
-    for activity, name in ((H1, "A1"), (H2, "A2")):
-        assert_array_equal(activity, cache[name])
-        assert not np.shares_memory(activity, cache[name])
-    assert_array_equal(errors["e1"], 0)
-    assert_array_equal(errors["e2"], 0)
-
-
-def test_inference_first_step_only_moves_second_hidden_layer(problem):
-    """Take one simultaneous inference step from zero hidden errors.
-
-    Assert H1 stays exactly fixed while H2 changes by the learning rate times
-    W3.T @ (p - Y), using the initial forward output signal.
-    """
-    X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    H1, H2, _ = inference(X, Y, parameters, cache, steps=1, activity_rate=0.05)
-    assert_array_equal(H1, cache["A1"])
-    expected_H2 = cache["A2"] - 0.05 * (parameters["W3"].T @ (cache["A3"] - Y))
-    assert_allclose(H2, expected_H2)
-    assert not np.array_equal(H2, cache["A2"])
+    rng = np.random.default_rng(7)
+    reference = np.random.default_rng(7)
+    for batch in range(2):
+        H1, H2, errors = inference(X, Y, parameters, steps=0, rng=rng)
+        assert_array_equal(H1, reference.random((4, 3)))
+        assert_array_equal(H2, reference.random((2, 3)))
+        assert np.any(errors["e1"]) and np.any(errors["e2"])
+        if batch == 0:
+            first, second, _ = inference(X, Y, parameters, steps=1,
+                                               rng=np.random.default_rng(7))
+            assert not np.array_equal(first, H1)
+            assert not np.array_equal(second, H2)
 
 
 def test_inference_simultaneous_updates_and_final_errors(problem):
@@ -138,16 +99,12 @@ def test_inference_simultaneous_updates_and_final_errors(problem):
 
     Assert inference matches updates computed from each step's old states,
     returns errors for the final states, lowers energy in this case, and
-    leaves its input cache and parameters unchanged.
+    leaves parameters unchanged.
     """
     X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    # Perturb both activities to make both gradients nonzero on the first step.
-    cache["A1"] += 0.1
-    cache["A2"] -= 0.2
-    initial_cache = {k: v.copy() for k, v in cache.items()}
+
     initial_parameters = {k: v.copy() for k, v in parameters.items()}
-    H1, H2 = cache["A1"].copy(), cache["A2"].copy()
+    H1, H2, _ = inference(X, Y, parameters, steps=0, rng=np.random.default_rng(7))
     initial_energy = compute_energy(Y, compute_errors(X, Y, parameters, H1, H2))
     for _ in range(3):
         mu1 = 1 / (1 + np.exp(-(parameters["W1"] @ X + parameters["b1"])))
@@ -157,7 +114,7 @@ def test_inference_simultaneous_updates_and_final_errors(problem):
         g1 = H1 - mu1 - parameters["W2"].T @ ((H2 - mu2) * mu2 * (1 - mu2))
         g2 = H2 - mu2 + parameters["W3"].T @ (p - Y)
         H1, H2 = H1 - 0.01 * g1, H2 - 0.01 * g2
-    actual1, actual2, errors = inference(X, Y, parameters, cache, steps=3, activity_rate=0.01)
+    actual1, actual2, errors = inference(X, Y, parameters, rng=np.random.default_rng(7), steps=3, activity_rate=0.01)
     assert_allclose(actual1, H1)
     assert_allclose(actual2, H2)
     for key, expected in compute_errors(X, Y, parameters, actual1, actual2).items():
@@ -165,23 +122,16 @@ def test_inference_simultaneous_updates_and_final_errors(problem):
     assert compute_energy(Y, errors) < initial_energy
     for key in parameters:
         assert_array_equal(parameters[key], initial_parameters[key])
-    for key in cache:
-        assert_array_equal(cache[key], initial_cache[key])
+
 
 
 def test_inference_does_not_clip_activities(problem):
-    """Start H1 below zero and H2 above one, then take a small inference step.
-
-    Assert activities remain outside [0, 1], so inference has not clipped them
-    or applied an additional sigmoid.
-    """
+    """A large step can push both layers outside the initialization range."""
     X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    cache["A1"][:] = -0.5
-    cache["A2"][:] = 1.5
-    H1, H2, _ = inference(X, Y, parameters, cache, steps=1, activity_rate=0.001)
-    assert np.all(H1 < 0)
-    assert np.all(H2 > 1)
+    H1, H2, _ = inference(X, Y, parameters, steps=1, activity_rate=10,
+                          rng=np.random.default_rng(7))
+    for layer in (H1, H2):
+        assert np.any((layer < 0) | (layer > 1))
 
 
 def test_hidden_state_updates_match_energy_derivatives(problem):
@@ -191,15 +141,12 @@ def test_hidden_state_updates_match_energy_derivatives(problem):
     multiplied by batch size, since inference uses per-example derivatives.
     """
     X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    cache["A1"] += 0.12
-    cache["A2"] -= 0.17
-    H1, H2 = cache["A1"], cache["A2"]
+    H1, H2, _ = inference(X, Y, parameters, steps=0, rng=np.random.default_rng(7))
     objective = lambda: compute_energy(Y, compute_errors(X, Y, parameters, H1, H2))
     # Inference uses per-example derivatives, without the mean's 1 / batch_size.
     expected1 = central_difference(H1, objective) * X.shape[1]
     expected2 = central_difference(H2, objective) * X.shape[1]
-    actual1, actual2, _ = inference(X, Y, parameters, cache, steps=1, activity_rate=0.01)
+    actual1, actual2, _ = inference(X, Y, parameters, rng=np.random.default_rng(7), steps=1, activity_rate=0.01)
     assert_allclose((H1 - actual1) / 0.01, expected1, rtol=1e-5, atol=1e-8)
     assert_allclose((H2 - actual2) / 0.01, expected2, rtol=1e-5, atol=1e-8)
 
@@ -211,8 +158,7 @@ def test_parameter_gradients_match_energy_derivatives(problem):
     finite differences of mean energy away from probability clipping.
     """
     X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    H1, H2 = cache["A1"] + 0.12, cache["A2"] - 0.17
+    H1, H2, _ = inference(X, Y, parameters, steps=0, rng=np.random.default_rng(3))
     objective = lambda: compute_energy(Y, compute_errors(X, Y, parameters, H1, H2))
     gradients = parameter_gradients(X, Y, parameters, H1, H2, compute_errors(X, Y, parameters, H1, H2))
     for name, value in parameters.items():
@@ -221,19 +167,12 @@ def test_parameter_gradients_match_energy_derivatives(problem):
         assert_allclose(gradients["d" + name], numeric, rtol=1e-5, atol=1e-8)
 
 
-def test_gradient_batch_averaging_and_zero_initial_hidden_gradients(problem):
-    """Compute gradients at forward-initialized states for a batch and its samples.
-
-    Assert hidden-layer weight/bias gradients start at zero, and every batch
-    gradient equals the average of separately calculated single-sample gradients.
-    """
+def test_gradient_batch_averaging(problem):
     X, Y, parameters = problem
-    cache = forward_propagation(X, parameters)
-    H1, H2 = cache["A1"], cache["A2"]
-    errors = compute_errors(X, Y, parameters, H1, H2)
+    H1, H2, errors = inference(X, Y, parameters, steps=0, rng=np.random.default_rng(3))
     gradients = parameter_gradients(X, Y, parameters, H1, H2, errors)
     for name in ("dW1", "db1", "dW2", "db2"):
-        assert_array_equal(gradients[name], 0)
+        assert np.any(gradients[name])
     # Mean of per-sample gradients equals the full-batch result; covers size 1 too.
     per_sample = []
     for j in range(X.shape[1]):

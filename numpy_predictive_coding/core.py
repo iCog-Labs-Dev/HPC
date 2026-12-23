@@ -19,15 +19,13 @@ def compute_errors(X, Y, parameters, H1, H2):
     p = softmax(Z3)
     return {"mu1": mu1, "mu2": mu2, "Z3": Z3, "p": p,
             "e1": H1 - mu1, "e2": H2 - mu2,
-            "dZ3": output_logit_gradient(Y, p)}
+            "dZ3": output_logit_gradient(Y, p) if Y is not None else np.zeros_like(p)}
 
 
 def compute_cost(Y, cache):
     """Mean cross-entropy with probabilities clipped to [1e-7, 1]."""
     # Match FabricPC CrossEntropyEnergy(eps=1e-7), including clipping.
-    if "A3" in cache:
-        probabilities = cache["A3"]
-    elif "p" in cache:
+    if "p" in cache:
         probabilities = cache["p"]
     else:
         probabilities = softmax(cache["Z3"])
@@ -40,13 +38,22 @@ def compute_energy(Y, errors):
     return hidden_loss / Y.shape[1] + compute_cost(Y, errors)
 
 
-def inference(X, Y, parameters, cache, steps=20, activity_rate=0.05):
-    """Relax copied forward activities with simultaneous, unnormalized updates.
+def inference(X, Y, parameters, steps=20, activity_rate=0.05, *, rng=None):
+    """Relax independent uniform [0, 1) activities with fixed weights.
 
-    Weights stay fixed. Zero steps returns independent copies of the initial
-    activities. Errors are always recomputed at the returned final state.
+    With Y=None, omit the label signal and share one starting state across
+    columns so predictions are independent of sample order and batch size.
+    Zero steps returns the random initial states and their prediction errors.
     """
-    H1, H2 = cache["A1"].copy(), cache["A2"].copy()
+    if rng is None:
+        rng = np.random.default_rng()
+    batch_size = X.shape[1] if Y is not None else 1
+    H1 = rng.random((parameters["W1"].shape[0], batch_size), dtype=parameters["W1"].dtype)
+    H2 = rng.random((parameters["W2"].shape[0], batch_size), dtype=parameters["W2"].dtype)
+
+    if Y is None:
+        H1 = np.broadcast_to(H1, (H1.shape[0], X.shape[1]))
+        H2 = np.broadcast_to(H2, (H2.shape[0], X.shape[1]))
 
     for _ in range(steps):
         errors = compute_errors(X, Y, parameters, H1, H2)
@@ -58,6 +65,18 @@ def inference(X, Y, parameters, cache, steps=20, activity_rate=0.05):
         H2 = H2 - activity_rate * dH2
 
     return H1, H2, compute_errors(X, Y, parameters, H1, H2)
+
+
+def prediction_errors(X, parameters, steps=20, activity_rate=0.05):
+    """Run label-free inference from a reproducible starting state."""
+    return inference(X, None, parameters, steps, activity_rate,
+                     rng=np.random.default_rng(0))[2]
+
+
+def predict(X, parameters, steps=20, activity_rate=0.05):
+    """Select classes from the final inferred probabilities."""
+    errors = prediction_errors(X, parameters, steps, activity_rate)
+    return np.argmax(errors["p"], axis=0)
 
 
 def parameter_gradients(X, Y, parameters, H1, H2, errors):

@@ -1,4 +1,4 @@
-"""Network initialization and forward prediction."""
+"""Network initialization and activation functions."""
 
 import numpy as np
 
@@ -52,19 +52,3 @@ def softmax(Z):
     shifted = Z - np.max(Z, axis=0, keepdims=True)
     exp_Z = np.exp(shifted)
     return exp_Z / np.sum(exp_Z, axis=0, keepdims=True)
-
-
-def forward_propagation(X, parameters):
-    """Return logits and activations without changing inputs or parameters."""
-    Z1 = np.dot(parameters["W1"], X) + parameters["b1"]
-    A1 = sigmoid(Z1)
-    Z2 = np.dot(parameters["W2"], A1) + parameters["b2"]
-    A2 = sigmoid(Z2)
-    Z3 = np.dot(parameters["W3"], A2) + parameters["b3"]
-    A3 = softmax(Z3)
-    return {"Z1": Z1, "A1": A1, "Z2": Z2, "A2": A2, "Z3": Z3, "A3": A3}
-
-
-def predict(X, parameters):
-    """Return class indices from forward probabilities; labels are not needed."""
-    return np.argmax(forward_propagation(X, parameters)["A3"], axis=0)

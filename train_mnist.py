@@ -16,7 +16,6 @@ def main(argv=None):
     parser.add_argument("--steps", type=int, default=20, help="Inference steps per batch")
     parser.add_argument("--activity-rate", type=float, default=0.05)
     parser.add_argument("--weight-rate", type=float, default=0.001)
-    parser.add_argument("--weight-decay", type=float, default=0.1)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--shuffle-seed", type=int, default=42)
     parser.add_argument("--distribution", choices=("normal", "uniform"), default="normal")
@@ -26,11 +25,13 @@ def main(argv=None):
     parameters, _ = pc_model(
         X_train, Y_train, h1=args.h1, h2=args.h2, epochs=args.epochs,
         batch_size=args.batch_size, steps=args.steps, activity_rate=args.activity_rate,
-        weight_rate=args.weight_rate, weight_decay=args.weight_decay, seed=args.seed,
+        weight_rate=args.weight_rate, seed=args.seed,
         shuffle_seed=args.shuffle_seed,
         weight_init=XavierInitializer(args.distribution, args.gain),
     )
-    loss, accuracy = evaluate(X_test, Y_test, parameters, batch_size=args.batch_size)
+    loss, accuracy = evaluate(
+        X_test, Y_test, parameters, args.batch_size, args.steps, args.activity_rate
+    )
     print(f"Test: CE = {loss:.5f}, accuracy = {accuracy:.2%}")
 
 
