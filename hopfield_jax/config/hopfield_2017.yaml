@@ -1,0 +1,38 @@
+model:
+  name: hopfield_2017
+  beta: 1.0
+  dynamics: async        # async | parallel1 | parallel
+  family: exp
+
+run:
+  dtype: float64
+  max_sweeps: 20
+  max_parallel_steps: 20
+  chunk_logits: 20000000
+  seed: 0
+
+cost:
+  exp_macs: 8.0
+
+experiments:
+  thm13_one_step:
+    quick: {rho_list: [0.0, 0.1], N_list: [12, 16, 20], c_list: [0.5, 0.8, 1.2], trials: 100, seeds: [0, 1]}
+    full:  {rho_list: [0.0, 0.05, 0.1, 0.2], N_list: [16, 20, 24, 28, 32], c_list: [0.5, 0.8, 1.2], trials: 500, seeds: [0, 1, 2, 3, 4]}
+  remark14_all_fixed:
+    quick: {N_list: [12, 16, 20], c_list: [0.5, 0.8, 1.0, 1.2], draws: 30}
+    full:  {N_list: [12, 16, 20, 24, 28, 32], c_list: [0.5, 0.8, 1.0, 1.2], draws: 200}
+  capacity_rate:
+    quick: {N_list: [12, 16, 20], K_grid_points: 10, rho: 0.1, patterns_per_cell: 80, seeds: [0, 1]}
+    full:  {N_list: [12, 16, 20, 24, 28, 32], K_grid_points: 16, rho: 0.1, patterns_per_cell: 200, seeds: [0, 1, 2, 3, 4]}
+  tensor_thm12:
+    quick: {N_list: [64, 128], c_list: [3.0, 6.0, 12.0], n: 3, trials: 30}
+    full:  {N_list: [64, 128, 256, 512, 1024], c_list: [3.0, 6.0, 12.0], n: 3, trials: 100}
+  basin_vs_hopfield:
+    quick: {N_list: [50], load: 0.05, dist_points: 8, seeds: [0, 1]}
+    full:  {N_list: [50, 100], load: 0.05, dist_points: 10, seeds: [0, 1, 2, 3, 4]}
+  beta_extension:
+    quick: {N: 24, K: 500, rho: 0.1, beta_list: [0.25, 0.5, 1.0, 2.0, 4.0], queries: 100}
+    full:  {N: 28, K: 2000, rho: 0.1, beta_list: [0.25, 0.5, 1.0, 2.0, 4.0, 8.0], queries: 500}
+  bridge_identity:
+    quick: {N: 16, K: 32, states: 20, beta_list: [0.3, 1.0, 2.0]}
+    full:  {N: 24, K: 64, states: 1000, beta_list: [0.25, 0.5, 1.0, 2.0, 4.0]}

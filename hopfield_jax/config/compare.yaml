@@ -1,0 +1,75 @@
+models:
+  - {id: h82,         config: hopfield_jax/config/hopfield_1982.yaml}
+  - {id: h84_lam5,    config: hopfield_jax/config/hopfield_1984.yaml, override: {model: {lam: 5.0}}}
+  - {id: h84_lam20,   config: hopfield_jax/config/hopfield_1984.yaml, override: {model: {lam: 20.0}}}
+  - {id: dam_n2,      config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: power, n: 2}}}
+  - {id: dam_n3,      config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: power, n: 3}}}
+  - {id: dam_n4,      config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: power, n: 4}}}
+  - {id: dam_n5,      config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: power, n: 5}}}
+  - {id: dam_rect3,   config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: rect, n: 3}}}
+  - {id: dam_rect4,   config: hopfield_jax/config/hopfield_2016.yaml, override: {model: {energy: rect, n: 4}}}
+  - {id: dam17_async, config: hopfield_jax/config/hopfield_2017.yaml, override: {model: {dynamics: async,     beta: 1.0}}}
+  - {id: dam17_par1,  config: hopfield_jax/config/hopfield_2017.yaml, override: {model: {dynamics: parallel1, beta: 1.0}}}
+  - {id: dam17_par,   config: hopfield_jax/config/hopfield_2017.yaml, override: {model: {dynamics: parallel,  beta: 1.0}}}
+  - {id: jku_b1,      config: hopfield_jax/config/hopfield_jku.yaml,  override: {model: {backend: hflayers,   beta: 1.0}}}
+
+groups:
+  core:   [h82, h84_lam5, h84_lam20, dam_n2, dam_n3, dam_n4, dam_n5, dam_rect3, dam_rect4]
+  modern: [h82, dam_n2, dam_n3, dam_n4, dam_rect3, dam17_async, dam17_par1, jku_b1]
+  dev:    [dam17_async, jku_b1]
+  load_curve: [h82, h84_lam5, h84_lam20, dam_n2, dam_n3, dam_n4, dam_rect3, dam17_async, dam17_par1, jku_b1]
+
+protocol:
+  group: core
+  # Variant group used by each target when --group / --set protocol.group is not given.
+  # capacity stays on `core` on purpose: the O(K^2) stability test is too slow for the
+  # exponential models at the pairwise N range; their capacity is measured by the
+  # `exponential` and `paper_2017` targets instead.
+  target_groups:
+    images: modern
+    xor: modern
+    resources: modern
+    robustness: modern
+    load_curve: load_curve
+    capacity: core
+  exp_group: modern
+  seeds: [0, 1, 2, 3, 4]
+  success: {criterion: abs_overlap, threshold: 0.95}
+  stab_levels: [0.5, 0.99]
+  k_grid:
+    pairwise: {k_min: 2, per_N: 0.4}
+    poly:     {k_min: 2, c: 4.0, power_from_n: true, cap: 200000}
+    exp:      {k_min: 2, exp_alpha: 0.5, cap: 200000}
+  capacity:
+    quick: {N: [50, 100], N_exp: [12, 16, 20], K_grid_points: 12, K_cap: 250, starts: 200, stab_trials: 50}
+    full:  {N: [50, 75, 100, 150, 200], N_exp: [12, 16, 20, 24, 28, 32], K_grid_points: 20, starts: 1000, stab_trials: 200}
+  exponential:
+    quick:
+      N_exp: [12, 16, 20]
+      N_ladder: 20
+      K_ladder: 200
+      queries: 60
+      K_grid_points: 8
+      K_cap: 500
+      rho_grid: [0.0, 0.1, 0.2, 0.3, 0.4]
+      beta_grid: [0.25, 0.5, 1.0, 2.0, 4.0]
+      parity_m: [2, 3]
+    full:
+      N_exp: [16, 20, 24, 28, 32]
+      N_ladder: 24
+      K_ladder: 2000
+      queries: 500
+      K_grid_points: 14
+      K_cap: 200000
+      rho_grid: [0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.45]
+      beta_grid: [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+      parity_m: [2, 3, 4, 5]
+  corruption: [0.05, 0.10, 0.20, 0.30]
+  xor:    {repeats: 100, parity_m: [2, 3, 4, 5], learn_hidden: [2, 4, 8], learn_seeds: 100}
+  images: {dataset: mnist, datasets: [mnist, fashion_mnist], allow_synthetic: false, binarize: 0.5, K: [10, 100, 1000, 10000, 60000], queries: 500, noise: [0.05, 0.1, 0.2, 0.3], occlusion_side: [7, 10, 14], classifier_n: [2, 3]}
+  load_curve:
+    quick: {N: 32, K_min: 2, K_max: 2048,   per_octave: 1, n_seeds: 2, queries: 50,  noise: [0.0, 0.1, 0.2], stop_below: 0.01, stop_run: 2}
+    full:  {N: 32, K_min: 2, K_max: 131072, per_octave: 2, n_seeds: 5, queries: 200, noise: [0.0, 0.1, 0.2], stop_below: 0.01, stop_run: 2}
+  resources: {N_list: [50, 100, 200, 400], K_ratio: 2.0, repeats: 5}
+
+metrics: [retrieval, ber, k_stab, k_half, basin_r50, spurious, convergence, macs, params, bits_per_param]

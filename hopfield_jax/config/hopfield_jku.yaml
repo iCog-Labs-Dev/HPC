@@ -1,0 +1,31 @@
+model:
+  name: hopfield_jku
+  backend: hflayers
+  beta: 1.0
+  update_steps_max: 0
+  iterations: 1
+  readout: sign
+
+run:
+  dtype: float64
+  chunk_B: 256
+  threads: 2
+  seed: 0
+
+cost:
+  exp_macs: 8.0
+
+jku:
+  package: hopfield-layers
+  pinned_commit: f56f929c95b77a070ae675ea4f56b6d54d36e730
+
+experiments:
+  parity:
+    quick: {K_list: [1, 2, 24], beta_list: [0.1, 1.0, 4.0], queries: 10}
+    full:  {K_list: [1, 2, 24, 500], beta_list: [0.1, 1.0, 4.0], queries: 20}
+  separation_bound:
+    quick: {N: 32, K: 100, beta_list: [0.5, 1.0, 2.0], queries: 30}
+    full:  {N: 64, K: 500, beta_list: [0.25, 0.5, 1.0, 2.0, 4.0], queries: 200}
+  regimes:
+    quick: {N: 32, K: 50, beta_list: [0.1, 0.5, 1.0, 2.0, 5.0]}
+    full:  {N: 64, K: 200, beta_list: [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]}

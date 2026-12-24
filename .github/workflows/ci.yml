@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main, lastly]
+  pull_request:
+    branches: [main, lastly]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install packages (torch-free)
+        run: pip install -e ".[dev,hopfield]"
+      - name: Run fast test suites (CPU)
+        env:
+          JAX_PLATFORMS: cpu
+        run: pytest -m "not slow" -q
+
+  jku-parity:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install packages with official JKU extra (CPU torch)
+        run: |
+          pip install "torch>=2.2" --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[dev,hopfield,jku]"
+      - name: Run official JKU parity gates (G-J1, G-J2, G-J3)
+        env:
+          JAX_PLATFORMS: cpu
+        run: pytest hopfield_jax/tests/test_model_jku.py -v

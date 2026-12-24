@@ -5,3 +5,7 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+hopfield_jax/results/
+.pytest_cache/
+__pycache__/
+*.egg-info/

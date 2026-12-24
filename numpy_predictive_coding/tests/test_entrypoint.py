@@ -7,7 +7,7 @@ import numpy as np
 import train_mnist
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_cli_help_does_not_load_data():
@@ -32,8 +32,8 @@ def test_imports_do_not_download_train_or_print():
     script = '''
 from unittest.mock import patch
 with patch("urllib.request.urlopen", side_effect=AssertionError("unexpected download")):
-    import predictive_coding
-    with patch.object(predictive_coding, "pc_model", side_effect=AssertionError("unexpected training")):
+    import numpy_predictive_coding
+    with patch.object(numpy_predictive_coding, "pc_model", side_effect=AssertionError("unexpected training")):
         import train_mnist
 '''
     result = subprocess.run([sys.executable, "-c", script], cwd=ROOT,
