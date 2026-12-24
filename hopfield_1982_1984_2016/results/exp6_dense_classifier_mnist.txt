@@ -1,0 +1,7 @@
+dataset=mnist (D=784), 60000 train, 10000 test, K=100, epochs=10, batch=64, lr=0.003, beta=1.0, seeds=1
+reference: nearest centroid 0.8203   softmax regression 0.8954
+model            params    test_acc (mean +/- std over seeds)  final_train_acc
+2016 n=1          79400          0.9231 +/- 0.0000  (diverged: 0)   0.9261
+2016 n=2          79400          0.9531 +/- 0.0000  (diverged: 0)   0.9603
+2016 n=3          79400          0.8924 +/- 0.0000  (diverged: 0)   0.8952
+2016 n=5          79400          0.0979 +/- 0.0000  (diverged: 0)   0.0987

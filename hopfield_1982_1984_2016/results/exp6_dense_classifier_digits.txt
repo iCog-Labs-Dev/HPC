@@ -1,0 +1,7 @@
+dataset=digits (D=64), 1257 train, 540 test, K=50, epochs=8, batch=64, lr=0.003, beta=1.0, seeds=1
+reference: nearest centroid 0.8981   softmax regression 0.9556
+model            params    test_acc (mean +/- std over seeds)  final_train_acc
+2016 n=1           3700          0.9630 +/- 0.0000  (diverged: 0)   0.9737
+2016 n=2           3700          0.9574 +/- 0.0000  (diverged: 0)   0.9849
+2016 n=3           3700          0.9704 +/- 0.0000  (diverged: 0)   0.9912
+2016 n=5           3700          0.9315 +/- 0.0000  (diverged: 0)   0.9372

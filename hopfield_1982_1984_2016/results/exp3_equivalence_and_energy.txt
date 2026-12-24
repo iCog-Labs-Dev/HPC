@@ -1,0 +1,19 @@
+(a) max |dense_field(n=2) - (4/N) * hebbian_field| over 200 random states: 6.94e-17
+(b) max |E_dense(n=2) - (2 N E_1982 - P N)/N^2| over 200 random states:     5.55e-17
+
+(c) largest energy increase along a run (should be <= 0 up to rounding), 20 runs each:
+    1982                 +0.00e+00
+    1984 (gain 5)        +0.00e+00
+    2016 n=3             +0.00e+00
+    2016 n=3 rectified   +0.00e+00
+
+(d) strictly stable 1982 fixed points retained as minima of the 1984 model (N=60, P=4):
+    47 fixed points found, 45 strictly stable (all local fields nonzero)
+    gain   retained
+      0.5    0/45
+      1.0    0/45
+      2.0    8/45
+      5.0   10/45
+     10.0   22/45
+     50.0   32/45
+    200.0   45/45
